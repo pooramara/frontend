@@ -1,8 +1,9 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
 import { useWalletAction } from "@/hooks/useWalletAction";
 import { apiPost, ApiRequestError } from "@/lib/api";
 import {
@@ -11,24 +12,6 @@ import {
   formatCurrency,
 } from "@/lib/utils";
 
-/** #592 — generate a UUID for the Idempotency-Key header. */
-function generateIdempotencyKey(): string {
-  return crypto.randomUUID();
-}
-
-export function MilestoneFundButton({ milestoneId }: { milestoneId: string }) {
-/**
- * parseMoneyInput is the single source of truth for "is this a usable amount"
- * (non-empty, finite, > 0, within the asset's decimal precision) — reused
- * here rather than reimplementing validation for the milestone form, so the
- * two funding inputs on this page can't drift apart.
- *
- * `max`, when the caller knows the milestone's remaining budget, additionally
- * rejects amounts that would overfund it. That cap is deliberately client-side
- * and advisory: the backend remains authoritative, and an unknown budget (a
- * milestone with budget <= 0) simply skips the check rather than blocking
- * funding outright.
- */
 function validateFundingAmount(
   raw: string,
   asset: "USDC" | "XLM",
@@ -45,7 +28,6 @@ function validateFundingAmount(
   return result;
 }
 
-/** Pre-fill the remaining budget, rounded down to the asset's precision. */
 function defaultAmount(asset: "USDC" | "XLM", remainingBudget?: number): string {
   if (remainingBudget === undefined || !Number.isFinite(remainingBudget)) return "100";
   if (remainingBudget <= 0) return "100";
@@ -60,7 +42,6 @@ export function MilestoneFundButton({
 }: {
   milestoneId: string;
   milestoneName?: string;
-  /** budget - distributed, when the caller knows it. Undefined = no cap. */
   remainingBudget?: number;
   asset?: "USDC" | "XLM";
 }) {
@@ -83,7 +64,6 @@ export function MilestoneFundButton({
   async function handleFund() {
     setError(null);
     setNotice(null);
-    // Re-validate at submit time in case state drifted
     const result = validateFundingAmount(amount, asset, remainingBudget);
     if (!result.valid) {
       setError(result.error ?? "Invalid amount.");
@@ -92,23 +72,9 @@ export function MilestoneFundButton({
 
     setPending(true);
     try {
-      const walletAddress = address ?? (await connect());
-      if (!walletAddress) {
-        setError(getWalletError() ?? "Connect a Stellar wallet to fund this milestone.");
-        return;
-      }
-      // #594 — backend FundMilestoneDto only accepts funderAddress; no amount field.
-      await apiPost(
-        `/milestones/${milestoneId}/fund`,
-        { funderAddress: walletAddress },
-        generateIdempotencyKey(),
       const walletResult = await runWithWallet(
         (walletAddress) =>
           apiPost(`/milestones/${milestoneId}/fund`, {
-            // The amount is a string, matching the backend's own money-amount
-            // convention (`@IsMoneyAmount() amount: string` in
-            // mergefi-backend's create-bounty DTO) and PoolDepositButton's
-            // deposit call — never a JS float.
             amount: result.normalized,
             funderAddress: walletAddress,
             idempotencyKey: generateIdempotencyKey(),
@@ -119,14 +85,10 @@ export function MilestoneFundButton({
         setError(walletResult.error);
         return;
       }
-      setNotice(
-        "Milestone funded successfully. The funds are now locked in escrow.",
-      );
+      setNotice("Milestone funded successfully. The funds are now locked in escrow.");
       router.refresh();
     } catch (err) {
-      setError(
-        err instanceof ApiRequestError ? err.message : "Something went wrong.",
-      );
+      setError(err instanceof ApiRequestError ? err.message : "Something went wrong.");
     } finally {
       setPending(false);
     }
@@ -181,11 +143,7 @@ export function MilestoneFundButton({
         </p>
       )}
       {notice && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="mt-2 text-xs text-emerald-600"
-        >
+        <p role="status" aria-live="polite" className="mt-2 text-xs text-emerald-600">
           {notice}
         </p>
       )}
@@ -221,7 +179,6 @@ export function PoolDepositButton({
   async function handleDeposit() {
     setError(null);
     setSuccess(false);
-    // Re-validate at submit time in case state drifted
     const result = parseMoneyInput(amount, asset);
     if (!result.valid) {
       setError(result.error ?? "Invalid amount.");
@@ -230,16 +187,6 @@ export function PoolDepositButton({
 
     setPending(true);
     try {
-      const walletAddress = address ?? (await connect());
-      if (!walletAddress) {
-        setError(getWalletError() ?? "Connect a Stellar wallet to deposit.");
-        return;
-      }
-      await apiPost(
-        `/maintenance-pools/${poolId}/deposit`,
-        { amount, funderAddress: walletAddress },
-        generateIdempotencyKey(),
-      );
       const walletResult = await runWithWallet(
         (walletAddress) =>
           apiPost(`/maintenance-pools/${poolId}/deposit`, {
@@ -256,9 +203,7 @@ export function PoolDepositButton({
       setSuccess(true);
       router.refresh();
     } catch (err) {
-      setError(
-        err instanceof ApiRequestError ? err.message : "Something went wrong.",
-      );
+      setError(err instanceof ApiRequestError ? err.message : "Something went wrong.");
     } finally {
       setPending(false);
     }
@@ -290,9 +235,7 @@ export function PoolDepositButton({
         onClick={handleDeposit}
         loading={pending || connecting}
         disabled={!inputValid}
-        aria-label={
-          poolRepo ? `Deposit to pool: ${poolRepo}` : "Deposit to pool"
-        }
+        aria-label={poolRepo ? `Deposit to pool: ${poolRepo}` : "Deposit to pool"}
       >
         {pending || connecting ? "Confirming..." : "Deposit"}
       </Button>
@@ -302,11 +245,7 @@ export function PoolDepositButton({
         </p>
       )}
       {success && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="text-xs text-emerald-600"
-        >
+        <p role="status" aria-live="polite" className="text-xs text-emerald-600">
           Deposit successful.
         </p>
       )}
@@ -314,11 +253,6 @@ export function PoolDepositButton({
   );
 }
 
-// ── Milestone management (#638) ──────────────────────────────────────────────
-
-/**
- * Button that opens a dialog to create a new milestone.
- */
 export function CreateMilestoneButton() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -346,49 +280,39 @@ export function CreateMilestoneButton() {
       <Button size="sm" onClick={() => setOpen(true)}>
         Create milestone
       </Button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-900">
-            <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
-              Create milestone
-            </h3>
-            <div className="mt-4 space-y-3">
-              <input
-                type="text"
-                value={repo}
-                onChange={(e) => setRepo(e.target.value)}
-                placeholder="owner/repo"
-                className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              />
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Milestone name"
-                className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              />
-            </div>
-            {error && (
-              <p role="alert" className="mt-2 text-sm text-rose-600">{error}</p>
-            )}
-            <div className="mt-4 flex gap-2">
-              <Button size="sm" onClick={handleCreate} disabled={submitting || !name || !repo}>
-                {submitting ? "Creating…" : "Create"}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
-                Cancel
-              </Button>
-            </div>
-          </div>
+      <Dialog open={open} onClose={() => setOpen(false)} title="Create milestone">
+        <div className="mt-4 space-y-3">
+          <input
+            type="text"
+            value={repo}
+            onChange={(e) => setRepo(e.target.value)}
+            placeholder="owner/repo"
+            className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+          />
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Milestone name"
+            className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+          />
         </div>
-      )}
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-rose-600">{error}</p>
+        )}
+        <div className="mt-4 flex gap-2">
+          <Button size="sm" onClick={handleCreate} disabled={submitting || !name || !repo}>
+            {submitting ? "Creating…" : "Create"}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+        </div>
+      </Dialog>
     </>
   );
 }
 
-/**
- * Button that attaches a synced issue to a milestone.
- */
 export function AttachIssueButton({ milestoneId }: { milestoneId: string }) {
   const [open, setOpen] = useState(false);
   const [issueId, setIssueId] = useState("");
@@ -415,42 +339,32 @@ export function AttachIssueButton({ milestoneId }: { milestoneId: string }) {
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
         Attach issue
       </Button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-900">
-            <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
-              Attach issue to milestone
-            </h3>
-            <div className="mt-4">
-              <input
-                type="text"
-                value={issueId}
-                onChange={(e) => setIssueId(e.target.value)}
-                placeholder="issue-id"
-                className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              />
-            </div>
-            {error && (
-              <p role="alert" className="mt-2 text-sm text-rose-600">{error}</p>
-            )}
-            <div className="mt-4 flex gap-2">
-              <Button size="sm" onClick={handleAttach} disabled={submitting || !issueId}>
-                {submitting ? "Attaching…" : "Attach"}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
-                Cancel
-              </Button>
-            </div>
-          </div>
+      <Dialog open={open} onClose={() => setOpen(false)} title="Attach issue to milestone">
+        <div className="mt-4">
+          <input
+            type="text"
+            value={issueId}
+            onChange={(e) => setIssueId(e.target.value)}
+            placeholder="issue-id"
+            className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+          />
         </div>
-      )}
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-rose-600">{error}</p>
+        )}
+        <div className="mt-4 flex gap-2">
+          <Button size="sm" onClick={handleAttach} disabled={submitting || !issueId}>
+            {submitting ? "Attaching…" : "Attach"}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+        </div>
+      </Dialog>
     </>
   );
 }
 
-/**
- * Button that resolves a milestone issue and pays the contributor.
- */
 export function ResolveIssueButton({
   milestoneId,
   issueId,

@@ -1,7 +1,7 @@
-import { cn } from "@/lib/utils";
+﻿import { cn } from "@/lib/utils";
 
 /**
- * DataSourceNotice — inline badge indicating whether data is live or from
+ * DataSourceNotice â€” inline badge indicating whether data is live or from
  * a mock/fallback source.
  *
  * Used across dashboards and detail pages so users always know when they're
@@ -31,7 +31,7 @@ export function DataSourceNotice({
     return (
       <span
         className={cn("text-xs text-amber-600 dark:text-amber-400", className)}
-        role="status"
+        role="status" aria-live="polite"
       >
         {label}
       </span>
@@ -44,17 +44,17 @@ export function DataSourceNotice({
         "rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30",
         className,
       )}
-      role="status"
+      role="status" aria-live="polite"
     >
       {label}
     </span>
   );
 }
 /**
- * DataSourceNotice — the "this isn't real data" signal.
+ * DataSourceNotice â€” the "this isn't real data" signal.
  *
  * WHY THIS IS COMPONENTS-PURE
- * ───────────────────────────
+ * â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
  * The amber "Sample data" chip was copy-pasted into six places in the two
  * client dashboards plus the server-rendered maintainer dashboard, and
  * /issues, /milestones, /issues/[id] and /reputation/[handle] rendered a
@@ -63,11 +63,11 @@ export function DataSourceNotice({
  * surfaces.
  *
  * WHY IT IS ALSO NOT AN EMPTY STATE
- * ────────────────────────────────
+ * â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
  * These are independent signals and both can be true at once: a backend outage
  * whose fallback list happens to be empty is simultaneously "there is nothing
  * here" and "we could not reach the server". Rendering only one of them is
- * misleading in both directions — an empty state alone implies the platform
+ * misleading in both directions â€” an empty state alone implies the platform
  * really has no bounties, and a notice alone leaves the visitor staring at a
  * blank region with no explanation. So `EmptyState` and `DataSourceNotice`
  * compose as siblings, and callers that have both render both.
@@ -96,7 +96,7 @@ export function SampleDataChip({ className }: { className?: string }) {
 export function DataSourceNotice({ className }: { className?: string }) {
   return (
     <div
-      role="status"
+      role="status" aria-live="polite"
       className={cn(
         "flex items-start gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30",
         className,
@@ -110,3 +110,4 @@ export function DataSourceNotice({ className }: { className?: string }) {
     </div>
   );
 }
+
